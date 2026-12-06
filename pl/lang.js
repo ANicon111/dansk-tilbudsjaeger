@@ -1,0 +1,102 @@
+const lang = {
+    currentLangCode: "pl",
+    allProducts: "Wszystkie produkty",
+    selectLanguage: "Wybierz język",
+    close: "Zamknij",
+    storeInstructionsTitle: "Informacje o sklepie",
+    settingsHelpTitle: "Opis ustawień",
+    helpTitle(brandName) { return `${brandName} — Pomoc`; },
+    helpSettingsPlaceholder(settingName) { return `Instrukcje dla ustawienia "${settingName}" zostaną dodane w przyszłej aktualizacji.`; },
+    helpStoreInstructions: {
+        default: "Ten sklep zbiera promocje z gazetek lub lokalne przeceny. Nazwy i szczegóły produktów są zawsze pobierane po duńsku.",
+        "Brug": "Wyświetla aktualne promocje w sklepach Brugsen (szczegóły po duńsku).",
+        "SB&K": "Wyświetla aktualne promocje w SuperBrugsen i Kvickly (szczegóły po duńsku).",
+        "365": "Wyświetla promocje w sklepach 365 discount (szczegóły po duńsku).",
+        "Lidl": "Pobiera aktualne oferty kampanijne Lidla (po duńsku). Produkty wyłącznie online są pomijane.",
+        "Rema": "Pobiera aktualne oferty promocyjne Rema 1000 (po duńsku).",
+        "Netto": "Wyświetla tygodniowe gazetki Netto oraz lokalne przeceny dla wybranych sklepów (po duńsku).",
+        "Bilka": "Wyświetla tygodniowe gazetki Bilka oraz lokalne przeceny dla wybranych sklepów (po duńsku).",
+        "Føtex": "Wyświetla tygodniowe gazetki Føtex oraz lokalne przeceny dla wybranych sklepów (po duńsku)."
+    },
+    settings: {
+        enabled: { name: "Włącz sklep", description: "Określa, czy sklep jest aktywny i ładowany." },
+        groupProducts: { name: "Grupuj produkty", description: "Grupuje produkty według kategorii." },
+        loyaltyCode: { name: "Kod lojalnościowy", placeholder: "Wpisz kod karty", description: "Zapisuje numer karty lojalnościowej do wygenerowania kodu kreskowego." },
+        updatePeriodMinutes: { name: "Odświeżanie (min)", description: "Jak często (w minutach) aplikacja odświeża oferty." },
+        ignoreThreshold: { name: "Próg ignorowania", description: "Minimalna wartość okazji; niższe oferty są ukrywane." },
+        leafletBlacklist: { name: "Czarna lista gazetek", placeholder: "np. nonfood, Prosonic", description: "Słowa kluczowe po duńsku oddzielone przecinkami dla pomijanych gazetek." },
+        dataSaver: { name: "Oszczędzanie danych", description: "Włącza miniatury o niższej rozdzielczości." },
+        enabledStoreList: { name: "Sklepy/Miasta", placeholder: "np. Sønderborg, Lufthavn", description: "Lista nazw sklepów lub miast oddzielona przecinkami (<a href=\"https://netto.dk/find-butik/\">netto.dk</a>, <a href=\"https://foetex.dk/kundeservice/find-din-foetex/\">foetex.dk</a>, <a href=\"https://bilka.dk/kundeservice/info/find-din-bilka/c/find-din-bilka/\">bilka.dk</a>)." },
+        maxStoresPerEnabled: { name: "Maks. sklepów na miasto", description: "Maksymalna liczba sklepów pobieranych dla jednego wpisu." },
+        promotionCategoryBlacklist: { name: "Czarna lista kategorii", placeholder: "np. parkside, Frugt og Grønt", description: "Lista kategorii kampanii po duńsku do ukrycia." },
+        printReceipt: { name: "Drukuj paragon", description: "Nakazuje kasie wydruk papierowego paragonu (tylko Lidl)." }
+    },
+    infoPrefix: "Info",
+    errorPrefix: "BŁĄD",
+    warningPrefix: "Uwaga",
+    search: "Szukaj",
+    searching: "Szukanie...",
+    lastUpdate: "Ostatnia aktualizacja",
+    availableProducts(count, countColor, store, location) {
+        return `<span style="color: ${countColor}; font-weight: bold;">${count}</span> dostępne w <strong>${store}${location != null ? ` (${location})` : ''}</strong>.`;
+    },
+    errors: {
+        failedStoreList(brand) { return `Nie udało się pobrać listy sklepów dla ${brand}.`; },
+        failedLocal(store, location) { return `Nie udało się pobrać lokalnych cen dla ${store}${location != null ? ` (${location})` : ''}.`; },
+        failedLeaflet(brand) { return `Nie udało się pobrać promocji z gazetki dla ${brand}.`; },
+        invalidBrand(lineText, lineNumber) { return `Nieprawidłowy sklep w linii "${lineText}" (numer ${lineNumber}).`; }
+    },
+    warnings: {
+        noPromotions(brand, keywords) { return `Brak promocji dla ${brand} pasujących do ${keywords}.`; },
+        noStoreMatches(lineText, lineNumber) { return `Brak pasujących sklepów dla "${lineText}" w linii ${lineNumber}.`; }
+    },
+    messages: {
+        foundPromotions(promotionCount, brandCount, storeCount) {
+            return `Znaleziono ${promotionCount} promocji dla ${brandCount} sieci` + (storeCount > 0 ? ` w ${storeCount} sklepach.` : '.');
+        },
+        noPromotions: "Nie znaleziono żadnych promocji."
+    },
+    categories: {
+        fruitsandvegetables: "Owoce i warzywa",
+        meat: "Mięso i ryby",
+        dairy: "Nabiał",
+        eggs: "Jaja",
+        drinks: "Napoje",
+        bread: "Pieczywo",
+        cupboard: "Spiżarnia",
+        semiprepared: "Dania gotowe",
+        dessert: "Desery i przekąski",
+        misc: "Inne"
+    },
+    dkk: "DKK",
+    perUnit: "DKK /",
+    stock: "w sklepie",
+    from: "Od",
+    to: "do",
+    productKeywords: "Słowa kluczowe (po duńsku)",
+    keywordsPlaceholder: "np. mælk, smør, kaffe",
+    apply: "Zastosuj",
+    loading: "Ładowanie...",
+    disabled: "Wyłączony",
+    nothingFound: "Nic nie znaleziono",
+    availableFromTo(startDate, endDate) { return `Od ${startDate}${endDate ? ` do ${endDate}` : ''}`; },
+    pricePerUnit(lpu, upu, unit) { return `${lpu !== upu ? `${lpu} - ` : ''}${upu} ${this.dkk} / ${unit}`; },
+    stockCount(count) { return `${count}+ ${this.stock}`; },
+    invalidLoyaltyCode: "Nieprawidłowy kod lojalnościowy",
+    applySettings: "Zapisz",
+    settingsTitle(brandName) { return `${brandName} — Ustawienia`; },
+    enterSetting(settingName) { return `Wpisz ${settingName}`; },
+    offlineBanner: "Offline — wyświetlane są zapisane oferty.",
+    installApp: "Zainstaluj aplikację",
+    installShort: "Zainstaluj",
+    installIosHint: "Stuknij Udostępnij w Safari, a następnie Dodaj do ekranu początkowego.",
+    keywordAdd: "Dodaj słowo kluczowe",
+    keywordEdit: "Edytuj słowo kluczowe",
+    keywordTerm: "Słowo kluczowe",
+    keywordCategory: "Kategoria",
+    keywordSize: "Domyślna wielkość",
+    keywordUnit: "Jednostka",
+    keywordCombined: "Dopasuj wewnątrz wyrazów złożonych",
+    keywordSave: "Zapisz",
+    keywordRemove: "Usuń"
+};

@@ -81,18 +81,19 @@ class Lidl extends Brand {
 
     async fetch() {
         try {
-            const data = await genericGet('https://raw.githubusercontent.com/ANicon111/lidl-json/data/data.json', {}, this.id(), lang.errors.failedLeaflet(this.name));
+            const data = await genericGet('https://raw.githubusercontent.com/ANicon111/dansk-tilbudsjaeger/data/lidl.json', {}, this.id(), lang.errors.failedLeaflet(this.name));
+            if (data?.campaignGroups?.groups == null) return false;
 
             for (const week of data.campaignGroups.groups) {
                 const campaigns = [];
-                for (const campaign of week.campaigns)
+                for (const campaign of week.campaigns ?? [])
                     if (!this.settings.promotionCategoryBlacklist.some(blacklisted => campaign.title.toLowerCase().includes(blacklisted.toLowerCase())))
-                        if (data.campaigns[campaign.id])
+                        if (data.campaigns?.[campaign.id])
                             campaigns.push(data.campaigns[campaign.id]);
 
                 for (const campaign of campaigns) {
-                    for (const promotion of campaign.products) {
-                        if (promotion.isOnline) continue; // skip the lidl online products
+                    for (const promotion of campaign.products ?? []) {
+                        if (promotion.isOnline) continue; // skip lidl online products
                         const prod = new Product();
                         prod.n = promotion.title;
                         prod.b = this.id();
@@ -103,45 +104,24 @@ class Lidl extends Brand {
 
                         const dateBadge = promotion.badges?.find(b => b.type === "AvailableInStoreFrom")?.title;
                         const extractedDates = parseLidlDate(dateBadge);
-                        prod.sd = extractedDates.start.toISOString();
-                        prod.ed = extractedDates.end?.toISOString();
+                        prod.sd = (extractedDates?.start ?? new Date()).toISOString();
+                        prod.ed = extractedDates?.end?.toISOString() ?? null;
 
                         prod.p = promotion.mainPrice?.price != null ? promotion.mainPrice.price.toFixed(2) : null;
                         prod.op = promotion.mainPrice?.oldPrice != null ? promotion.mainPrice.oldPrice.toFixed(2) : null;
 
-                        // Parse "15 x 300 ml | Pr. l 10,00"
-                        // Parse "350 g | Pr. kg 71,43"
-                        // Parse "Stk. | Pr. stk. 1,00"
-                        // Parse "5/Stk. | Pr. stk. 2,40"
-                        // Parse "20 Stk. | Pr. stk. 0,25"
-                        // Regex breakdown:
-                        // ^(?:(\d+)\s*[\/x]\s*)?  --> Optional multiplier prefix: "15 x " or "5/"
-                        // (?:(\d+)\s+)?           --> Optional quantity before unit: "20 "
-                        // ([a-zA-ZæøåÆØÅ]+)?      --> Optional unit: "ml", "g", "Stk."
                         const regex = /^(?:([\d.,]+)\s*[\/x]\s*)?(?:([\d.,]+)\s+)?([a-zA-ZæøåÆØÅ.]+)?$/i;
-                        const match = promotion.additionalInfo.split('|')[0].trim().match(regex);
+                        const match = promotion.additionalInfo?.split('|')[0]?.trim().match(regex);
 
                         if (match) {
                             const multiplier = match[1] ? parseFloat(match[1].replace(',', '.')) : null;
                             const value = match[2] ? parseFloat(match[2].replace(',', '.')) : null;
                             const unit = match[3] || null;
 
-                            let size = null;
-
-                            if (multiplier !== null && value !== null) {
-                                // Case: "15 x 300 ml" -> 15 * 300 = 4500
-                                size = multiplier * value;
-                            } else if (multiplier !== null && value === null) {
-                                // Case: "5/Stk." -> 5
-                                size = multiplier;
-                            } else if (value !== null) {
-                                // Case: "350 g" or "20 Stk." -> 350 or 20
-                                size = value;
-                            } else {
-                                // Case: "Stk." -> 1
-                                size = 1;
-                            }
-                            prod.ls = size;
+                            if (multiplier !== null && value !== null) prod.ls = multiplier * value;
+                            else if (multiplier !== null) prod.ls = multiplier;
+                            else if (value !== null) prod.ls = value;
+                            else prod.ls = 1;
                             prod.u = unit;
                         }
 
@@ -149,22 +129,30 @@ class Lidl extends Brand {
                     }
                 }
             }
+            return true;
         } catch (e) {
             console.log(e);
-            addWarning(this.id(), lang.invalidLoyaltyCode);
+            addError(this.id(), lang.errors.failedLeaflet(this.name));
+            return false;
         }
     }
 
     loyaltyHtml() {
         if (this.settings.loyaltyCode != null) {
-            // Force Version 1 (21x21) and Error Correction 'L'
-            const qr = qrcode(1, 'L');
+            try {
+                // Force Version 1 (21x21) and Error Correction 'L'
+                const qr = qrcode(1, 'L');
 
-            // Explicit Numeric Mode for 18 digits
-            qr.addData(`${this.settings.loyaltyCode}${this.settings.printReceipt ? '0' : '1'}`, 'Numeric');
-            qr.make();
+                // Explicit Numeric Mode for 18 digits
+                qr.addData(`${this.settings.loyaltyCode}${this.settings.printReceipt ? '0' : '1'}`, 'Numeric');
+                qr.make();
 
-            return qr.createSvgTag(8, 2).replace('<svg', '<svg class="lidlQR"');
+                return qr.createSvgTag(8, 2).replace('<svg', '<svg class="lidlQR"');
+            } catch (error) {
+                console.log(error);
+                postRenderCallbacks.push(() => addWarning(this.id(), lang.invalidLoyaltyCode));
+                return null;
+            }
         }
     }
 }

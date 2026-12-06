@@ -1,0 +1,102 @@
+const lang = {
+    currentLangCode: "sv",
+    allProducts: "Alla produkter",
+    selectLanguage: "Välj språk",
+    close: "Stäng",
+    storeInstructionsTitle: "Butiksinformation",
+    settingsHelpTitle: "Inställningar förklarade",
+    helpTitle(brandName) { return `${brandName} Hjälp`; },
+    helpSettingsPlaceholder(settingName) { return `Instruktioner för "${settingName}" läggs till i en framtida uppdatering.`; },
+    helpStoreInstructions: {
+        default: "Denna butik samlar rabatterbjudanden från reklamblad eller lokala fyndvaror. Produktnamn och detaljer hämtas alltid på danska.",
+        "Brug": "Visar aktuella kampanjer för Brugsen. Produktdetaljer hämtas på danska.",
+        "SB&K": "Visar aktuella kampanjer för SuperBrugsen och Kvickly. Produktdetaljer hämtas på danska.",
+        "365": "Visar rabatterbjudanden för 365 discount. Produktdetaljer hämtas på danska.",
+        "Lidl": "Hämtar aktuella kampanjvaror från Lidl (på danska). Produkter som endast säljs online exkluderas automatiskt.",
+        "Rema": "Hämtar aktuella kampanj- och annonsvaror för Rema 1000 (på danska).",
+        "Netto": "Visar Nettos veckoblad samt lokala fyndvaror för angivna butiker (på danska).",
+        "Bilka": "Visar Bilkas veckoblad samt lokala fyndvaror för angivna butiker (på danska).",
+        "Føtex": "Visar Føtex veckoblad samt lokala fyndvaror för angivna butiker (på danska)."
+    },
+    settings: {
+        enabled: { name: "Aktivera butik", description: "Slår på eller av om butiken laddas i flödet." },
+        groupProducts: { name: "Gruppera produkter", description: "Grupperar produkter i kategorier." },
+        loyaltyCode: { name: "Medlemskod", placeholder: "Ange medlemskod", description: "Sparar ditt medlemsnummer för att visa en skanningsbar streckkod." },
+        updatePeriodMinutes: { name: "Uppdatering (min)", description: "Hur ofta (i minuter) erbjudanden uppdateras." },
+        ignoreThreshold: { name: "Ignoreringsgräns", description: "Lägsta värdepoäng som krävs. Lägre erbjudanden döljs." },
+        leafletBlacklist: { name: "Svartlista blad", placeholder: "t.ex. nonfood, Prosonic", description: "Kommaseparerade nyckelord (på danska) för blad som ska hoppas över." },
+        dataSaver: { name: "Datasparläge", description: "Använder miniatyrbilder med lägre upplösning." },
+        enabledStoreList: { name: "Butiksnamn/Städer", placeholder: "t.ex. Sønderborg, Lufthavn", description: "Kommaseparerad lista med butiksnamn eller städer (hittas på <a href=\"https://netto.dk/find-butik/\">netto.dk</a>, <a href=\"https://foetex.dk/kundeservice/find-din-foetex/\">foetex.dk</a> eller <a href=\"https://bilka.dk/kundeservice/info/find-din-bilka/c/find-din-bilka/\">bilka.dk</a>)." },
+        maxStoresPerEnabled: { name: "Max butiker per stad", description: "Högsta antal fysiska butiker som frågas per post i listan." },
+        promotionCategoryBlacklist: { name: "Svartlista kategorier", placeholder: "t.ex. parkside, Frugt og Grønt", description: "Kommaseparerad lista med kampanjkategorier (på danska) som döljs." },
+        printReceipt: { name: "Skriv ut kvitto", description: "Instruerar kassaskannern att skriva ut papperskvitto (endast Lidl)." }
+    },
+    infoPrefix: "Info",
+    errorPrefix: "FEL",
+    warningPrefix: "Varning",
+    search: "Sök",
+    searching: "Söker...",
+    lastUpdate: "Senast uppdaterad",
+    availableProducts(count, countColor, store, location) {
+        return `<span style="color: ${countColor}; font-weight: bold;">${count}</span> tillgängliga i <strong>${store}${location != null ? ` (${location})` : ''}</strong>.`;
+    },
+    errors: {
+        failedStoreList(brand) { return `Kunde inte hämta butikslistan för ${brand}.`; },
+        failedLocal(store, location) { return `Kunde inte hämta lokala priser för ${store}${location != null ? ` (${location})` : ''}.`; },
+        failedLeaflet(brand) { return `Kunde inte hämta erbjudanden för ${brand}.`; },
+        invalidBrand(lineText, lineNumber) { return `Ogiltig butik på rad "${lineText}" (nummer ${lineNumber}).`; }
+    },
+    warnings: {
+        noPromotions(brand, keywords) { return `Hittade inga erbjudanden för ${brand} som matchar ${keywords}.`; },
+        noStoreMatches(lineText, lineNumber) { return `Hittade inga lokala butiker för "${lineText}" på rad ${lineNumber}.`; }
+    },
+    messages: {
+        foundPromotions(promotionCount, brandCount, storeCount) {
+            return `Hittade ${promotionCount} erbjudanden för ${brandCount} kedjor` + (storeCount > 0 ? ` i ${storeCount} butiker.` : '.');
+        },
+        noPromotions: "Kunde inte hitta några erbjudanden."
+    },
+    categories: {
+        fruitsandvegetables: "Frukt & grönt",
+        meat: "Kött & fisk",
+        dairy: "Mejeri",
+        eggs: "Ägg",
+        drinks: "Drycker",
+        bread: "Bröd",
+        cupboard: "Skafferi",
+        semiprepared: "Halvfabrikat",
+        dessert: "Dessert & snacks",
+        misc: "Övrigt"
+    },
+    dkk: "DKK",
+    perUnit: "DKK /",
+    stock: "i lager",
+    from: "Från",
+    to: "till",
+    productKeywords: "Produktnyckelord (danska termer)",
+    keywordsPlaceholder: "t.ex. mælk, smør, kaffe",
+    apply: "Använd",
+    loading: "Laddar...",
+    disabled: "Inaktiverad",
+    nothingFound: "Inget hittades",
+    availableFromTo(startDate, endDate) { return `Från ${startDate}${endDate ? ` till ${endDate}` : ''}`; },
+    pricePerUnit(lpu, upu, unit) { return `${lpu !== upu ? `${lpu} - ` : ''}${upu} ${this.dkk} / ${unit}`; },
+    stockCount(count) { return `${count}+ ${this.stock}`; },
+    invalidLoyaltyCode: "Ogiltig medlemskod",
+    applySettings: "Spara",
+    settingsTitle(brandName) { return `${brandName} Inställningar`; },
+    enterSetting(settingName) { return `Ange ${settingName}`; },
+    offlineBanner: "Offline — visar cachade erbjudanden.",
+    installApp: "Installera app",
+    installShort: "Installera",
+    installIosHint: "Tryck på Dela i Safari och välj Lägg till på hemskärmen.",
+    keywordAdd: "Lägg till nyckelord",
+    keywordEdit: "Redigera nyckelord",
+    keywordTerm: "Nyckelord",
+    keywordCategory: "Kategori",
+    keywordSize: "Standardstorlek",
+    keywordUnit: "Enhet",
+    keywordCombined: "Matcha i sammansatta ord",
+    keywordSave: "Spara",
+    keywordRemove: "Ta bort"
+};

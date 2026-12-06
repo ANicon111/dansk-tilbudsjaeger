@@ -147,5 +147,19 @@ const lang = {
     },
     enterSetting(settingName) {
         return `Entrer ${settingName}`;
-    }
+    },
+    infoPrefix: "Info",
+    offlineBanner: "Hors ligne — affichage des offres en cache.",
+    installApp: "Installer l'application",
+    installShort: "Installer",
+    installIosHint: "Appuyez sur Partager dans Safari, puis Sur l'écran d'accueil.",
+    keywordAdd: "Ajouter un mot-clé",
+    keywordEdit: "Modifier le mot-clé",
+    keywordTerm: "Mot-clé",
+    keywordCategory: "Catégorie",
+    keywordSize: "Taille par défaut",
+    keywordUnit: "Unité",
+    keywordCombined: "Correspondre dans les mots composés",
+    keywordSave: "Enregistrer",
+    keywordRemove: "Supprimer"
 };

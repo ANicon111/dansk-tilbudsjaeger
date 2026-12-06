@@ -147,5 +147,19 @@ const lang = {
     },
     enterSetting(settingName) {
         return `Enter ${settingName}`;
-    }
+    },
+    infoPrefix: "Info",
+    offlineBanner: "Offline — showing cached deals.",
+    installApp: "Install App",
+    installShort: "Install",
+    installIosHint: "Tap Share in Safari, then choose Add to Home Screen.",
+    keywordAdd: "Add Custom Keyword",
+    keywordEdit: "Edit Custom Keyword",
+    keywordTerm: "Keyword",
+    keywordCategory: "Category",
+    keywordSize: "Default size",
+    keywordUnit: "Unit",
+    keywordCombined: "Match inside compound words",
+    keywordSave: "Save",
+    keywordRemove: "Remove"
 };

@@ -91,7 +91,7 @@ class Salling extends Brand {
                 return `
                     <div class="settingRow">
                         <label>${lang.settings.leafletBlacklist.name}</label>
-                        <input class="setting-leafletBlacklist" type="text" value="${(settings.leafletBlacklist || []).join(', ')}" placeholder="${lang.leafletBlacklistPlaceholder}">
+                        <input class="setting-leafletBlacklist" type="text" value="${(settings.leafletBlacklist || []).join(', ')}" placeholder="${lang.settings.leafletBlacklist.placeholder}">
                     </div>
                 `;
             },
@@ -135,7 +135,6 @@ class Salling extends Brand {
                     if (val != settings.maxStoresPerEnabled) this.forceNextReload = true;
                     settings.maxStoresPerEnabled = val;
                 } else {
-                    setErr(document.getElementsByClassName("setting-maxStoresPerEnabled")[0]);
                     return false;
                 }
                 return true;
@@ -165,56 +164,56 @@ class Salling extends Brand {
     }
 
     async fetch() {
-        const leafletPromise = this.fetchLeaflet();
-        const localPromise = this.fetchLocal();
-        await Promise.allSettled([leafletPromise, localPromise]);
+        const [leafletOk, localOk] = await Promise.all([
+            this.fetchLeaflet(),
+            this.fetchLocal(),
+        ]);
+        return leafletOk && localOk;
     }
 
     async fetchLeaflet() {
         try {
             const leafletsOrder = await sallingTenantGet('https://p-club.dsgapps.dk/api/cp/leafletsOrder', this.tenantAlias, this.id(), lang.errors.failedLeaflet(this.name));
-            const leafletPromises = [];
-            for (const leaflet of leafletsOrder.leafletIds) {
-                leafletPromises.push({
-                    info: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}`, this.id(), lang.errors.failedLeaflet(this.name)),
-                    pages: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}/pages`, this.id(), lang.errors.failedLeaflet(this.name)),
-                    promotions: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}/hotspots`, this.id(), lang.errors.failedLeaflet(this.name)),
-                });
-
-            }
+            if (leafletsOrder?.leafletIds == null) return false;
+            const leafletPromises = leafletsOrder.leafletIds.map(leaflet => ({
+                info: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}`, this.id(), lang.errors.failedLeaflet(this.name)),
+                pages: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}/pages`, this.id(), lang.errors.failedLeaflet(this.name)),
+                promotions: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}/hotspots`, this.id(), lang.errors.failedLeaflet(this.name)),
+            }));
+            let ok = true;
             for (const leafletPromise of leafletPromises) {
                 const leafletInfo = await leafletPromise.info;
+                if (leafletInfo == null) { ok = false; continue; }
 
-
-                if (this.settings.leafletBlacklist.some(e => leafletInfo?.label?.includes(e))) continue;
+                if (this.settings.leafletBlacklist.some(e => leafletInfo.label?.includes(e))) continue;
 
                 const leafletPages = await leafletPromise.pages;
-
                 const promotions = await leafletPromise.promotions;
+                if (leafletPages == null || promotions == null) { ok = false; continue; }
 
                 for (const promotion of promotions) {
                     const points = Object.values(promotion.locations)[0];
-                    const width = leafletInfo?.dimensions?.width ?? 1;
-                    const height = leafletInfo?.dimensions?.height ?? Math.SQRT2;
-                    let top = points[0][1];
-                    let right = width - points[2][0];
-                    let bottom = height - points[2][1];
-                    let left = points[0][0];
+                    const width = leafletInfo.dimensions?.width ?? 1;
+                    const height = leafletInfo.dimensions?.height ?? Math.SQRT2;
+                    const top = points[0][1];
+                    const right = width - points[2][0];
+                    const bottom = height - points[2][1];
+                    const left = points[0][0];
 
                     const runFrom = new Date(promotion.offer.run_from);
                     const runTill = new Date(promotion.offer.run_till);
-                    // timezone adjustment
                     runFrom.setHours(runFrom.getHours() + 12);
                     runTill.setHours(runTill.getHours() - 12);
 
+                    const page = leafletPages[Object.keys(promotion.locations)[0] - 1];
                     let prod = new Product();
                     prod.n = promotion.offer.heading;
                     prod.b = this.id();
-                    prod.c = null; //TODO maybe get some category info somehow
+                    prod.c = extractTjekCategory(promotion.offer, leafletInfo);
 
-                    prod.i = this.settings.dataSaver ? leafletPages[Object.keys(promotion.locations)[0] - 1]?.thumb : leafletPages[Object.keys(promotion.locations)[0] - 1]?.view;
+                    prod.i = this.settings.dataSaver ? page?.thumb : page?.view;
                     prod.ic = [width, height, top, right, bottom, left];
-                    prod.zi = leafletPages[Object.keys(promotion.locations)[0] - 1]?.view;
+                    prod.zi = page?.view;
 
                     prod.sd = runFrom.toISOString();
                     prod.ed = runTill.toISOString();
@@ -227,33 +226,36 @@ class Salling extends Brand {
                         prod.us = promotion.offer.quantity.size.to * promotion.offer.quantity.pieces.to;
                     prod.u = promotion.offer.quantity.unit.symbol;
 
-                    prod = productSetValue(productSetCategory(productSetUnit(prod)));
-
-                    addProduct(prod);
+                    addProduct(productSetValue(productSetCategory(productSetUnit(prod))));
                 }
             }
+            return ok;
         } catch (e) {
             console.log(e);
             addError(this.id(), lang.errors.failedLeaflet(this.name));
+            return false;
         }
     }
 
     async fetchLocal() {
-        //update store list daily
+        if (!this.settings.enabledStoreList?.length) return true;
+
         const yesterday = new Date();
         yesterday.setDate(yesterday.getDate() - 1);
         if (this.stored.storesLastUpdate == null || this.stored.storesLastUpdate < yesterday.toISOString()) {
-            this.stored.stores = await sallingTenantGet("https://p-club.dsgapps.dk/api/cp/stores", this.tenantAlias, this.id(), lang.errors.failedStoreList(this.name));
+            const fetchedStores = await sallingTenantGet("https://p-club.dsgapps.dk/api/cp/stores", this.tenantAlias, this.id(), lang.errors.failedStoreList(this.name));
+            if (fetchedStores == null) return false;
+            this.stored.stores = fetchedStores;
             this.stored.storesLastUpdate = (new Date()).toISOString();
+            this.store();
         }
-        this.store();
 
         const filteredStores = [];
         for (const enabledStore of this.settings.enabledStoreList) {
             const keyword = enabledStore.toLowerCase();
             let count = 0;
 
-            for (const store of this.stored.stores) {
+            for (const store of this.stored.stores ?? []) {
                 if (count >= this.settings.maxStoresPerEnabled) break;
                 if (JSON.stringify(store).toLowerCase().includes(keyword) && !filteredStores.includes(store)) {
                     filteredStores.push(store);
@@ -262,52 +264,53 @@ class Salling extends Brand {
             }
         }
 
-        const storePromises = [];
-        for (const store of filteredStores)
-            storePromises.push(sallingTenantGet(`https://p-club.dsgapps.dk/api/cp/lpr/clearanceItems?id=${store.id}`, this.tenantAlias, this.id(), lang.errors.failedLocal(store.name, store.address.city)));
+        const storeEntries = filteredStores.map(store => ({
+            store,
+            promise: sallingTenantGet(`https://p-club.dsgapps.dk/api/cp/lpr/clearanceItems?id=${store.id}`, this.tenantAlias, this.id(), lang.errors.failedLocal(store.name, store.address.city)),
+        }));
 
-        for (const storePromise of storePromises) {
+        let ok = true;
+        for (const { store, promise } of storeEntries) {
             try {
-                const storeData = await storePromise;
+                const storeData = await promise;
+                if (storeData == null) { ok = false; continue; }
 
                 for (const promotion of storeData.clearanceItems ?? []) {
-                    let prod = new Product();
-
+                    const prod = new Product();
                     prod.n = promotion.titleTxt;
                     prod.b = this.id();
                     prod.sn = storeData.storeNameTxt;
-                    prod.c = promotion.categories.da;
-
+                    prod.c = promotion.categories?.da ?? null;
                     prod.i = promotion.imageUrl;
-
-                    prod.sd = parseSallingDate(promotion.lastUpdateTxt.split(':')[1].trim()).toISOString();
-
+                    prod.sd = (parseSallingDate(promotion.lastUpdateTxt?.split(':')[1]?.trim() ?? "") ?? new Date()).toISOString();
                     prod.p = promotion.discountedPrice.toFixed(2);
                     prod.op = promotion.regularPrice.toFixed(2);
-
                     prod.st = promotion.availabilityRangeTxt.split('-')[0].trim().replace('Over ', '').split(' ')[0];
-                    prod = productSetValue(productSetCategory(productSetUnit(prod)));
 
-                    addProduct(prod);
+                    addProduct(productSetValue(productSetCategory(productSetUnit(prod))));
                 }
             } catch (e) {
                 console.log(e);
                 addError(this.id(), lang.errors.failedLocal(store.name, store.address.city));
+                ok = false;
             }
         }
+        return ok;
     }
 
     loyaltyHtml() {
         if (this.settings.loyaltyCode != null) {
             postRenderCallbacks.push(() => {
+                const svg = document.getElementById(`${this.id()}-svg`);
+                if (!svg) return;
                 try {
-                    JsBarcode(document.getElementById(`${this.id()}-svg`), this.settings.loyaltyCode, {
+                    JsBarcode(svg, this.settings.loyaltyCode, {
                         format: "ean13",
                         flat: true,
                         fontSize: 0
                     });
                 } catch (error) {
-                    document.getElementById(`${this.id()}-svg`).style.display = "none";
+                    svg.style.display = "none";
                     addWarning(this.id(), lang.invalidLoyaltyCode);
                 }
             });

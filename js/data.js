@@ -1,4 +1,51 @@
 // spell-checker:disable
+const STORAGE_KEY_PRODUCTS = "products";
+const STORAGE_KEY_PRODUCT_IDS = "productIds";
+const STORAGE_KEY_SELECTED_BRAND = "selected-brand";
+const STORAGE_KEY_PREFERRED_LANGUAGE = "preferred-language";
+const STORAGE_KEY_EXPANDED_CATEGORIES = "expanded-categories";
+const STORAGE_KEY_USER_KEYWORDS = "user-keywords";
+const STORAGE_KEY_CATEGORY_SCHEMA_VERSION = "category-schema-version";
+const STORAGE_KEY_BRAND_LAST_UPDATE = (brandId) => brandId;
+const STORAGE_KEY_BRAND_SETTINGS = (brandId) => `settings-${brandId}`;
+const STORAGE_KEY_BRAND_STORED = (brandId) => `stored-${brandId}`;
+
+function safeGetStorage(key, fallback = null) {
+    try {
+        const value = localStorage.getItem(key);
+        return value == null ? fallback : value;
+    } catch {
+        return fallback;
+    }
+}
+
+function safeSetStorage(key, value) {
+    try {
+        localStorage.setItem(key, value);
+        return true;
+    } catch (e) {
+        console.warn(`Unable to write localStorage key "${key}":`, e);
+        return false;
+    }
+}
+
+function safeRemoveStorage(key) {
+    try {
+        localStorage.removeItem(key);
+    } catch (e) {
+        console.warn(`Unable to remove localStorage key "${key}":`, e);
+    }
+}
+
+function safeGetJsonStorage(key, fallback = null) {
+    try {
+        const raw = localStorage.getItem(key);
+        return raw == null ? fallback : JSON.parse(raw);
+    } catch {
+        return fallback;
+    }
+}
+
 class Store {
     id = "";
 }
@@ -67,7 +114,7 @@ class Brand {
     //these are stored in localStorage
     settings = {
         enabled: true,
-        groupProducts: false, //TODO will be false by default for as long as it takes me to group products properly
+        groupProducts: false,
         loyaltyCode: null,
         updatePeriodMinutes: 120, //Should be a sane default for leaflet-only stores
         ignoreThreshold: 200,
@@ -98,7 +145,7 @@ class Brand {
                     <div class="settingRow checkboxRow">
                         <label class="settingLabelCheckbox">
                             <input class="setting-groupProducts" type="checkbox" ${settings.groupProducts ? 'checked' : ''}>
-                            <span>${lang.settings.groupProducts.name}</span>
+                            <span>${lang.settings?.groupProducts?.name ?? "Group products"}</span>
                         </label>
                     </div>
                 `;
@@ -168,7 +215,7 @@ class Brand {
      * @returns {string}
     */
     id() {
-        return encodeURIComponent(`brand-${this.name}`);
+        return encodeURIComponent(`brand-${this.name}`).replaceAll("'", "%27");
     }
 
 
@@ -217,13 +264,13 @@ class Brand {
     }
 
     store() {
-        localStorage.setItem(`settings-${this.id()}`, JSON.stringify(this.settings));
-        localStorage.setItem(`stored-${this.id()}`, JSON.stringify(this.stored));
+        safeSetStorage(STORAGE_KEY_BRAND_SETTINGS(this.id()), JSON.stringify(this.settings));
+        safeSetStorage(STORAGE_KEY_BRAND_STORED(this.id()), JSON.stringify(this.stored));
     }
     load() {
         try {
-            const storedSettings = localStorage.getItem(`settings-${this.id()}`);
-            const storedValues = localStorage.getItem(`stored-${this.id()}`);
+            const storedSettings = safeGetStorage(STORAGE_KEY_BRAND_SETTINGS(this.id()));
+            const storedValues = safeGetStorage(STORAGE_KEY_BRAND_STORED(this.id()));
             if (storedSettings != null) Object.entries(JSON.parse(storedSettings)).forEach((keyVal) => { if (Object.hasOwn(this.settings, keyVal[0])) this.settings[keyVal[0]] = keyVal[1]; });
             if (storedValues != null) Object.entries(JSON.parse(storedValues)).forEach((keyVal) => { if (Object.hasOwn(this.stored, keyVal[0])) this.stored[keyVal[0]] = keyVal[1]; });
         } catch {
@@ -292,6 +339,8 @@ class Product {
     sn = null;
     /**@type {string | null} category, null means miscellaneous or non-food*/
     c = null;
+    /**@type {string | null} raw store category before normalization*/
+    rc = null;
 
     /**@type {string | null} image link, null means placeholder will be used*/
     i = null;
@@ -340,7 +389,7 @@ let products = {};
  * @param {Product} prod 
  */
 function productId(prod) {
-    return encodeURIComponent(`prod-${prod.b}${prod.sn ?? ""}${prod.n}${prod.p}`);
+    return encodeURIComponent(`prod-${prod.b}${prod.sn ?? ""}${prod.n}${prod.p}`).replaceAll("'", "%27");
 }
 
 /**
@@ -357,7 +406,7 @@ function productSearchString(prod) {
  * @returns 
  */
 function categoryId(brandId, category) {
-    return encodeURIComponent(`cat-${brandId}${category}`);
+    return encodeURIComponent(`cat-${brandId}${category}`).replaceAll("'", "%27");
 }
 
 /**
@@ -370,68 +419,94 @@ function cloneProduct(prod) {
 }
 
 /**
+ * Extracts an optional category hint from a Tjek leaflet offer or catalog object.
+ * @param {any} offer
+ * @param {any} [leafletInfo]
+ * @returns {string | null}
+ */
+function extractTjekCategory(offer, leafletInfo = null) {
+    if (!offer) return null;
+    if (typeof offer.category === "string" && offer.category.trim()) return offer.category;
+    if (typeof offer.category?.name === "string" && offer.category.name.trim()) return offer.category.name;
+    if (Array.isArray(offer.categories) && offer.categories.length > 0) {
+        const first = offer.categories[0];
+        if (typeof first === "string") return first;
+        if (typeof first?.name === "string") return first.name;
+    }
+    if (typeof leafletInfo?.label === "string" && normalizeRawCategory(leafletInfo.label) != null) {
+        return leafletInfo.label;
+    }
+    return null;
+}
+
+const CATEGORY_SCHEMA_VERSION = "2";
+
+const CATEGORY_RULES = [
+    ["fruitsandvegetables", ["fruitsandvegetables", "frugt", "grønt", "salat"]],
+    ["meat", ["meat", "kød", "fisk", "fjerkræ", "slagt", "delikatesse"]],
+    ["dairy", ["dairy", "mejeri", "ost", "mælk", "yoghurt", "smør"]],
+    ["eggs", ["eggs", "æg"]],
+    ["drinks", ["drinks", "drikke", "vin", "øl", "vand", "sodavand", "spiritus", "juice"]],
+    ["bread", ["bread", "brød", "bager", "bavinchi", "bagværk"]],
+    ["cupboard", ["cupboard", "kolonial", "tørvare", "konserves", "pasta", "kaffe", "krydder", "bagning", "morgenmad"]],
+    ["semiprepared", ["semiprepared", "nemt", "hurtigt", "færdigret", "frost", "frys", "pizza", "madpakke"]],
+    ["dessert", ["dessert", "slik", "chokolade", "kage", "flødeis", "ispind", "isbar", "snack", "chips", "konfekture", "søde"]],
+];
+
+/**
+ * Broad store departments that commonly contain multiple internal categories (e.g. "Mejeri & køl", "Brød & kager").
+ * For these, a specific non-produce keyword overrides the department label while fruit flavor words do not.
+ */
+function isMixedRawCategory(raw) {
+    if (!raw || typeof raw !== "string") return false;
+    const norm = raw.trim().toLowerCase();
+    return norm.includes("køl") || (norm.includes("brød") && norm.includes("kage"));
+}
+
+/**
+ * Maps a raw Danish or English store category label to an internal category key.
+ * @param {string | null | undefined} raw
+ * @returns {string | null}
+ */
+function normalizeRawCategory(raw) {
+    if (!raw || typeof raw !== "string") return null;
+    const norm = raw.trim().toLowerCase();
+    if (!norm) return null;
+    if (categories.includes(norm)) return norm;
+    if (/\bis\b/.test(norm)) return "dessert";
+    for (const [target, needles] of CATEGORY_RULES) {
+        if (needles.some(needle => norm.includes(needle))) {
+            return target;
+        }
+    }
+    return null;
+}
+
+/**
  * @param {Product} prod 
  */
 function productSetCategory(prod) {
-    // flatten stage (for eventual existing categories)
-    switch (prod.c) { //TODO
-        case "fruitsandvegetables":
-        case "Frugt og Grønt - Dyrk Prisen!":
-        case "Frugt & grønt":
-            prod.c = "fruitsandvegetables";
-            break;
-        case "meat":
-        case "Kød & fisk":
-        case "Ugens kød og fisk":
-        case "Kød, fisk & fjerkræ":
-        case "Køl":
-            prod.c = "meat";
-            break;
-        case "dairy":
-        case "Mejeri & køl":
-        case "Ost m.v.":
-            prod.c = "dairy";
-            break;
-        case "eggs":
-            prod.c = "eggs";
-            break;
-        case "drinks":
-        case "Drikkevarer":
-            prod.c = "drinks";
-            break;
-        case "bread":
-        case "Brød & kager":
-        case "Brød & Bavinchi":
-            prod.c = "bread";
-            break;
-        case "cupboard":
-        case "Kolonial":
-            prod.c = "cupboard";
-            break;
-        case "semiprepared":
-        case "Nemt & hurtigt":
-            prod.c = "semiprepared";
-            break;
-        case "dessert":
-            prod.c = "dessert";
-            break;
-        default:
-            prod.c = null;
-            break;
+    if (prod.rc === undefined) prod.rc = prod.c;
+    const rawCat = prod.rc ?? prod.c;
+
+    // User-defined keywords always take highest priority so overrides win immediately
+    const match = findMatchingKeyword(prod);
+    if (match?.isUser) {
+        prod.c = match.entry.category;
+        return prod;
     }
 
-    // guess stage, based on name
-    if (prod.c == null) {
-        const productName = prod.n.toLowerCase();
-        for (const key in keywords) {
-            if (productContainsKeyword(prod, key)) {
-                const category = keywords[key].category;
-                prod.c = category;
-                break;
-            }
-        }
+    const normalizedRaw = normalizeRawCategory(rawCat);
+
+    // Inside broad mixed departments (e.g. "Mejeri & køl", "Brød & kager"), let specific keywords win
+    // unless the keyword is a fruit/veg flavor word (e.g. "jordbær", "æble" inside yogurt/kefir)
+    if (isMixedRawCategory(rawCat) && match != null && match.entry.category !== "fruitsandvegetables") {
+        prod.c = match.entry.category;
+        return prod;
     }
-    prod.c ??= "misc";
+
+    // Store-provided category normalization, falling back to built-in keyword inference
+    prod.c = normalizedRaw ?? match?.entry.category ?? "misc";
 
     return prod;
 }
@@ -440,27 +515,27 @@ function productSetCategory(prod) {
  * @param {Product} prod 
  */
 function productSetUnit(prod) {
-    // flatten stage (for different names for the same unit)
     switch (prod.u) {
         case "pcs":
         case "Stk.":
         case "stk":
-            prod.u = "piece"
+        case "stk.":
+            prod.u = "piece";
             break;
         case "ltr":
             prod.u = "l";
             break;
     }
 
-    // guess stage, based on name
-    if (prod.u == null || prod.u == "piece") {
-        const productName = prod.n.toLowerCase();
-        for (const key in keywords) {
-            if (productContainsKeyword(prod, key)) {
-                prod.u = keywords[key].unit;
-                prod.ls = -keywords[key].sizeGuess * (prod.ls ?? 1) * (prod.u == "piece" ? -1 : 1);
-                break;
-            }
+    if (prod.u == null || prod.u == "piece" || prod.ls < 0) {
+        const match = findMatchingKeyword(prod);
+        if (match != null) {
+            const baseCount = prod.ls != null && prod.ls > 0 ? prod.ls : 1;
+            prod.u = match.entry.unit;
+            prod.ls = -match.entry.sizeGuess * baseCount * (prod.u == "piece" ? -1 : 1);
+        } else if (prod.ls < 0) {
+            prod.ls = 1;
+            prod.u = "piece";
         }
         prod.ls ??= 1;
         prod.u ??= "piece";
@@ -493,10 +568,16 @@ function productSetUnit(prod) {
  * @param {Product} prod 
  */
 function productSetValue(prod) {
-    const base = 1 / prod.lpu;                                          // based on the price per unit, giving the best initial value
+    const price = Number(prod.p);
+    const lpu = Number(prod.lpu);
+    if (!(price > 0) || !(lpu > 0)) {
+        prod.v = 0;
+        return prod;
+    }
+    const base = 1 / lpu;                                               // based on the price per unit, giving the best initial value
     const existingModifier = prod.v ?? 1;                               // this allows for modifiers set by fetch scripts
-    const discountModifier = Math.sqrt((prod.op ?? prod.p) / prod.p);   // sqrt because discount %s only roughly indicate value
-    const sizeGuessModifier = prod.us < 0 ? 0.5 : 1;                    // guessed size means less certain knowledge
+    const discountModifier = Math.sqrt((Number(prod.op) || price) / price); // sqrt because discount %s only roughly indicate value
+    const sizeGuessModifier = prod.ls < 0 ? 0.5 : 1;                    // guessed size means less certain knowledge
 
     const currentTime = new Date().toISOString();                       // if a product is not available, value is very small
     const notAvailableModifier = (prod.sd > currentTime || currentTime > (prod.ed ?? currentTime)) ? 0.0001 : 1;
@@ -546,34 +627,56 @@ function addProduct(prod) {
 }
 
 /**
- * @param {string} id 
+ * @param {string} pid 
  */
 function deleteProduct(pid) {
     const prod = products[pid];
+    if (!prod) return;
     delete products[pid];
-    delete productIdsByBrandAndCategory[product.b][product.c][pid];
+    const list = productIdsByBrandAndCategory[prod.b]?.[prod.c];
+    if (list) {
+        const idx = list.indexOf(pid);
+        if (idx !== -1) list.splice(idx, 1);
+    }
 }
 
 function regroupProducts() {
     productIdsByBrandAndCategory = {};
-    for (const prod of Object.values(products)) {
-        addProduct(prod);
+    for (const [pid, prod] of Object.entries(products)) {
+        if (productIdsByBrandAndCategory[prod.b] == null)
+            productIdsByBrandAndCategory[prod.b] = {};
+        if (productIdsByBrandAndCategory[prod.b][prod.c] == null)
+            productIdsByBrandAndCategory[prod.b][prod.c] = [];
+        if (!productIdsByBrandAndCategory[prod.b][prod.c].includes(pid))
+            productIdsByBrandAndCategory[prod.b][prod.c].push(pid);
     }
 }
 
+/**
+ * Re-runs unit, category, and value inference across all cached products (e.g. after editing custom keywords).
+ */
+function reclassifyAllProducts() {
+    for (const prod of Object.values(products)) {
+        prod.v = null;
+        productSetUnit(prod);
+        productSetCategory(prod);
+        productSetValue(prod);
+    }
+    regroupProducts();
+    safeSetStorage(STORAGE_KEY_PRODUCTS, JSON.stringify(products));
+    safeSetStorage(STORAGE_KEY_PRODUCT_IDS, JSON.stringify(productIdsByBrandAndCategory));
+}
+
 const categories = ["fruitsandvegetables", "meat", "dairy", "eggs", "drinks", "bread", "cupboard", "semiprepared", "dessert", "misc"];
-// keywords for guessing categories and price per unit
 
 /**
- * 
  * @param {Product} prod 
- * @param {Keyword} keyword 
+ * @param {string} keyword 
  */
 function productContainsKeyword(prod, keyword) {
-    if (keywords[keyword].combined) {
-        return productSearchString(prod).includes(keyword);
-    }
-    return productSearchString(prod).replaceAll('-', ' ').split(' ').includes(keyword);
+    const entry = userKeywords[keyword] ?? keywords[keyword];
+    if (!entry) return false;
+    return textMatchesKeyword(productSearchString(prod), keyword, entry.combined);
 }
 
 

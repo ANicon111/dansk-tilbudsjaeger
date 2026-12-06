@@ -3,15 +3,18 @@
 
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title id="title">Vânătorul de Oferte Danez</title>
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f9f9">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121212">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f8">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141517">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Oferte DK">
 
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="../assets/product.webp">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
 
   <script src="lang.js" defer></script>
   <script src="../js/data.js" defer></script>
@@ -33,10 +36,11 @@
       <h2>Această pagină necesită JavaScript pentru a funcționa.</h2>
     </main>
     <div id="brandSelector"></div>
-    <div id="brandSettings" onclick="document.getElementById('brandSettings').style.display='none';"></div>
-    <div id="brandHelp" onclick="document.getElementById('brandHelp').style.display='none';"></div>
-    <div id="langMenu" onclick="document.getElementById('langMenu').style.display='none';"></div>
-    <img id="zoom" onclick="closeZoomImage();">
+    <div id="brandSettings" onclick="this.style.display='';"></div>
+    <div id="brandHelp" onclick="this.style.display='';"></div>
+    <div id="langMenu" onclick="this.style.display='';"></div>
+    <div id="keywordModal" onclick="this.style.display='';"></div>
+    <img id="zoom" alt="" onclick="closeZoomImage();">
   </div>
 </body>
 

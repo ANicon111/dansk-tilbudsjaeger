@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="sv">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title id="title">Dansk Erbjudandejägare</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f8">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141517">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tilbud DK">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="../assets/product.webp">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+
+  <script src="lang.js" defer></script>
+  <script src="../js/data.js" defer></script>
+  <script src="../js/keywords.js" defer></script>
+  <script src="../js/script.js" defer></script>
+  <script src="../js/barcode.js" defer></script>
+  <script src="../js/qrcode.js" defer></script>
+  <script src="../js/salling.js" defer></script>
+  <script src="../js/coop.js" defer></script>
+  <script src="../js/lidl.js" defer></script>
+  <script src="../js/rema.js" defer></script>
+  <link rel="stylesheet" href="../style.css">
+</head>
+
+<body>
+  <div id="pseudoBody">
+    <main id="frame">
+      <h1>En applikation som samlar in och sorterar produktdata från danska butiker.</h1>
+      <h2>Den här sidan kräver JavaScript för att fungera.</h2>
+    </main>
+    <div id="brandSelector"></div>
+    <div id="brandSettings" onclick="this.style.display='';"></div>
+    <div id="brandHelp" onclick="this.style.display='';"></div>
+    <div id="langMenu" onclick="this.style.display='';"></div>
+    <div id="keywordModal" onclick="this.style.display='';"></div>
+    <img id="zoom" alt="" onclick="closeZoomImage();">
+  </div>
+</body>
+
+</html>

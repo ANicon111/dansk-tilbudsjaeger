@@ -147,5 +147,19 @@ const lang = {
     },
     enterSetting(settingName) {
         return `Indtast ${settingName}`;
-    }
+    },
+    infoPrefix: "Info",
+    offlineBanner: "Offline — viser gemte tilbud.",
+    installApp: "Installer app",
+    installShort: "Installer",
+    installIosHint: "Tryk på Del i Safari, og vælg Føj til hjemmeskærm.",
+    keywordAdd: "Tilføj nøgleord",
+    keywordEdit: "Rediger nøgleord",
+    keywordTerm: "Nøgleord",
+    keywordCategory: "Kategori",
+    keywordSize: "Standardstørrelse",
+    keywordUnit: "Enhed",
+    keywordCombined: "Match i sammensatte ord",
+    keywordSave: "Gem",
+    keywordRemove: "Fjern"
 };

@@ -16,20 +16,21 @@ class Coop extends Brand {
         this.settingConfigs.loyaltyCode = new SettingConfig(
             this.settingConfigs.loyaltyCode.html,
             (_settings) => {
-                const code = document.getElementsByClassName("setting-loyaltyCode")[0].value.trim();
-                if (code != this.settings.loyaltyCode) {
-                    const b = getBrandById("brand-Brugsen");
-                    const sb = getBrandById("brand-SuperBrugsen%20%26&nbspKvickly");
-                    const d = getBrandById("brand-365%20discount");
-                    b.settings.loyaltyCode = code;
-                    sb.settings.loyaltyCode = code;
-                    d.settings.loyaltyCode = code;
-                    document.getElementById(b.id()).getElementsByClassName("brandLoyalty")[0].innerHTML = b.loyaltyHtml();
-                    document.getElementById(sb.id()).getElementsByClassName("brandLoyalty")[0].innerHTML = sb.loyaltyHtml();
-                    document.getElementById(d.id()).getElementsByClassName("brandLoyalty")[0].innerHTML = d.loyaltyHtml();
-                    b.store();
-                    sb.store();
-                    d.store();
+                const raw = document.getElementsByClassName("setting-loyaltyCode")[0].value.trim();
+                const code = raw.length > 0 ? raw : null;
+                if (code !== this.settings.loyaltyCode) {
+                    for (const brand of supportedBrands.values()) {
+                        if (!(brand instanceof Coop)) continue;
+                        brand.settings.loyaltyCode = code;
+                        brand.store();
+                        if (brand !== this) {
+                            const panel = document.getElementById(brand.id());
+                            if (panel) {
+                                panel.innerHTML = loadingBrandHtml(brand);
+                                renderBrandList(brand);
+                            }
+                        }
+                    }
                     emptyCallbackQueue();
                 }
                 return true;
@@ -41,7 +42,7 @@ class Coop extends Brand {
                 return `
                     <div class="settingRow">
                         <label>${lang.settings.leafletBlacklist.name}</label>
-                        <input class="setting-leafletBlacklist" type="text" value="${(settings.leafletBlacklist || []).join(', ')}" placeholder="e.g. nonfood, Prosonic">
+                        <input class="setting-leafletBlacklist" type="text" value="${(settings.leafletBlacklist || []).join(', ')}" placeholder="${lang.settings.leafletBlacklist.placeholder}">
                     </div>
                 `;
             },
@@ -74,9 +75,10 @@ class Coop extends Brand {
 
     async fetch() {
         try {
-            const rawData = await genericGet('https://raw.githubusercontent.com/ANicon111/coop-json/data/data.json', {}, this.id(), lang.errors.failedLeaflet(this.name));
-            const chainsOrder = rawData?.chains ?? [];
-            const leafletsOrder = rawData?.catalogs ?? [];
+            const rawData = await genericGet('https://raw.githubusercontent.com/ANicon111/dansk-tilbudsjaeger/data/coop.json', {}, this.id(), lang.errors.failedLeaflet(this.name));
+            if (rawData == null) return false;
+            const chainsOrder = rawData.chains ?? [];
+            const leafletsOrder = rawData.catalogs ?? [];
             const matchingChain = chainsOrder.find(chain => chain.name.toLowerCase().includes(this.apiName));
             const targetChainId = matchingChain ? matchingChain.id : null;
 
@@ -86,46 +88,46 @@ class Coop extends Brand {
                     .map(leaflet => leaflet.id)
                 : [];
 
-            const leafletPromises = [];
-            for (const leaflet of filteredLeaflets) {
-                leafletPromises.push({
-                    info: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}`, this.id(), lang.errors.failedLeaflet(this.name)),
-                    pages: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}/pages`, this.id(), lang.errors.failedLeaflet(this.name)),
-                    promotions: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}/hotspots`, this.id(), lang.errors.failedLeaflet(this.name)),
-                });
-            }
+            const leafletPromises = filteredLeaflets.map(leaflet => ({
+                info: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}`, this.id(), lang.errors.failedLeaflet(this.name)),
+                pages: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}/pages`, this.id(), lang.errors.failedLeaflet(this.name)),
+                promotions: sallingGet(`https://squid-api.tjek.com/v2/catalogs/${leaflet}/hotspots`, this.id(), lang.errors.failedLeaflet(this.name)),
+            }));
 
+            let ok = true;
             for (const leafletPromise of leafletPromises) {
                 const leafletInfo = await leafletPromise.info;
+                if (leafletInfo == null) { ok = false; continue; }
 
-                if (this.settings.leafletBlacklist.some(e => leafletInfo?.label?.includes(e))) continue;
+                if (this.settings.leafletBlacklist.some(e => leafletInfo.label?.includes(e))) continue;
 
                 const leafletPages = await leafletPromise.pages;
                 const promotions = await leafletPromise.promotions;
+                if (leafletPages == null || promotions == null) { ok = false; continue; }
 
                 for (const promotion of promotions) {
                     const points = Object.values(promotion.locations)[0];
-                    const width = leafletInfo?.dimensions?.width ?? 1;
-                    const height = leafletInfo?.dimensions?.height ?? Math.SQRT2;
-                    let top = points[0][1];
-                    let right = width - points[2][0];
-                    let bottom = height - points[2][1];
-                    let left = points[0][0];
+                    const width = leafletInfo.dimensions?.width ?? 1;
+                    const height = leafletInfo.dimensions?.height ?? Math.SQRT2;
+                    const top = points[0][1];
+                    const right = width - points[2][0];
+                    const bottom = height - points[2][1];
+                    const left = points[0][0];
 
                     const runFrom = new Date(promotion.offer.run_from);
                     const runTill = new Date(promotion.offer.run_till);
-                    // timezone adjustment
                     runFrom.setHours(runFrom.getHours() + 12);
                     runTill.setHours(runTill.getHours() - 12);
 
+                    const page = leafletPages[Object.keys(promotion.locations)[0] - 1];
                     let prod = new Product();
                     prod.n = promotion.offer.heading;
                     prod.b = this.id();
-                    prod.c = null;
+                    prod.c = extractTjekCategory(promotion.offer, leafletInfo);
 
-                    prod.i = this.settings.dataSaver ? leafletPages[Object.keys(promotion.locations)[0] - 1]?.thumb : leafletPages[Object.keys(promotion.locations)[0] - 1]?.view;
+                    prod.i = this.settings.dataSaver ? page?.thumb : page?.view;
                     prod.ic = [width, height, top, right, bottom, left];
-                    prod.zi = leafletPages[Object.keys(promotion.locations)[0] - 1]?.view;
+                    prod.zi = page?.view;
 
                     prod.sd = runFrom.toISOString();
                     prod.ed = runTill.toISOString();
@@ -138,28 +140,31 @@ class Coop extends Brand {
                         prod.us = promotion.offer.quantity.size.to;
                     prod.u = promotion.offer.quantity.unit.symbol;
 
-                    prod = productSetValue(productSetCategory(productSetUnit(prod)));
-
-                    addProduct(prod);
+                    addProduct(productSetValue(productSetCategory(productSetUnit(prod))));
                 }
             }
+            return ok;
         } catch (e) {
             console.log(e);
+            addError(this.id(), lang.errors.failedLeaflet(this.name));
+            return false;
         }
     }
 
     loyaltyHtml() {
         if (this.settings.loyaltyCode != null) {
             postRenderCallbacks.push(() => {
+                const svg = document.getElementById(`${this.id()}-svg`);
+                if (!svg) return;
                 try {
-                    JsBarcode(document.getElementById(`${this.id()}-svg`), this.settings.loyaltyCode, {
+                    JsBarcode(svg, this.settings.loyaltyCode, {
                         format: "ean13",
                         flat: true,
                         fontSize: 0
                     });
                 } catch (error) {
                     console.log(error);
-                    document.getElementById(`${this.id()}-svg`).style.display = "none";
+                    svg.style.display = "none";
                     addWarning(this.id(), lang.invalidLoyaltyCode);
                 }
             });

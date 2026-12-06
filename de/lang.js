@@ -147,5 +147,19 @@ const lang = {
     },
     enterSetting(settingName) {
         return `${settingName} eingeben`;
-    }
+    },
+    infoPrefix: "Info",
+    offlineBanner: "Offline — gespeicherte Angebote werden angezeigt.",
+    installApp: "App installieren",
+    installShort: "Installieren",
+    installIosHint: "Tippe in Safari auf Teilen und dann auf Zum Home-Bildschirm.",
+    keywordAdd: "Stichwort hinzufügen",
+    keywordEdit: "Stichwort bearbeiten",
+    keywordTerm: "Stichwort",
+    keywordCategory: "Kategorie",
+    keywordSize: "Standardgröße",
+    keywordUnit: "Einheit",
+    keywordCombined: "In zusammengesetzten Wörtern finden",
+    keywordSave: "Speichern",
+    keywordRemove: "Entfernen"
 };

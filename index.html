@@ -6,14 +6,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f9f9">
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121212">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f8">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141517">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Tilbudsjæger">
 
-    <link rel="manifest" href="en/manifest.json" />
-    <link rel="icon" href="icon.png">
+    <link rel="manifest" href="en/manifest.json">
+    <link rel="icon" href="assets/product.webp">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
     <title>Dansk Tilbudsjæger</title>
+    <meta name="description" content="An application that aggregates and sorts product data from Danish stores.">
+    <meta property="og:title" content="Dansk Tilbudsjæger">
+    <meta property="og:description" content="An application that aggregates and sorts product data from Danish stores.">
     <style>
         body {
+            font-family: system-ui, -apple-system, sans-serif;
+            padding: 1.5rem;
             animation: show 0s 3s forwards;
             visibility: hidden;
         }
@@ -28,29 +37,30 @@
 
 <body>
     <h2>Redirecting...</h2>
+    <p><a href="da/index.html">Dansk</a></p>
     <p><a href="en/index.html">English</a></p>
-    <p><a href="da/index.html">dansk</a></p>
-    <p><a href="ro/index.html">română</a></p>
-    <p><a href="de/index.html">deutch</a></p>
-    <p><a href="fr/index.html">français</a></p>
+    <p><a href="de/index.html">Deutsch</a></p>
+    <p><a href="fr/index.html">Français</a></p>
+    <p><a href="ro/index.html">Română</a></p>
+    <p><a href="sv/index.html">Svenska</a></p>
+    <p><a href="nb/index.html">Norsk (Bokmål)</a></p>
+    <p><a href="pl/index.html">Polski</a></p>
     <script>
-        params = new URL(window.location.href).searchParams.toString();
-        const userLang = localStorage.getItem("preferred-language") || navigator.language || navigator.userLanguage;
-        let redirectLang = "en";
-        switch (userLang) {
-            case "da":
-                redirectLang = "da";
-                break;
-            case "de":
-                redirectLang = "de";
-                break;
-            case "ro":
-                redirectLang = "ro";
-                break;
-            case "fr":
-                redirectLang = "fr";
-                break;
+        const STORAGE_KEY_PREFERRED_LANGUAGE = "preferred-language";
+        const params = new URL(window.location.href).searchParams.toString();
+        const supported = new Set(["da", "en", "de", "fr", "ro", "sv", "nb", "pl"]);
+        let preferredLang = null;
+        try {
+            preferredLang = localStorage.getItem(STORAGE_KEY_PREFERRED_LANGUAGE);
+        } catch {
+            // Ignore blocked storage in restricted contexts
         }
-        window.location.href = `${redirectLang}/index.html?${params}`;
+        const rawLang = (preferredLang || navigator.language || "en").toLowerCase();
+        let baseLang = rawLang.split("-")[0];
+        if (baseLang === "no" || baseLang === "nn") baseLang = "nb";
+        const redirectLang = supported.has(baseLang) ? baseLang : "en";
+        window.location.href = `${redirectLang}/index.html${params ? `?${params}` : ""}`;
     </script>
 </body>
+
+</html>

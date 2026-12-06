@@ -9,9 +9,10 @@ class Rema extends Brand {
 
     async fetch() {
         try {
-            const response = await genericGet('https://raw.githubusercontent.com/ANicon111/rema-json/data/data.json', {}, this.id(), lang.errors.failedLeaflet(this.name));
+            const response = await genericGet('https://raw.githubusercontent.com/ANicon111/dansk-tilbudsjaeger/data/rema.json', {}, this.id(), lang.errors.failedLeaflet(this.name));
+            if (response == null) return false;
 
-            const items = response?.data ?? [];
+            const items = response.data ?? [];
 
             for (const item of items) {
                 let prod = new Product();
@@ -28,7 +29,7 @@ class Rema extends Brand {
 
                 if (offerPrice) {
                     prod.p = offerPrice.price != null ? offerPrice.price.toFixed(2) : null;
-                    prod.sd = offerPrice.starting_at ? new Date(offerPrice.starting_at).toISOString() : null;
+                    prod.sd = offerPrice.starting_at ? new Date(offerPrice.starting_at).toISOString() : new Date().toISOString();
                     prod.ed = offerPrice.ending_at ? new Date(offerPrice.ending_at).toISOString() : null;
 
                     const oldPriceVal = regularPrice?.price ?? offerPrice.price_over_max_quantity;
@@ -52,9 +53,11 @@ class Rema extends Brand {
                 prod = productSetValue(productSetCategory(productSetUnit(prod)));
                 addProduct(prod);
             }
+            return true;
         } catch (e) {
             console.log(e);
             addError(this.id(), lang.errors.failedLeaflet(this.name));
+            return false;
         }
     }
 }

@@ -27,6 +27,10 @@ const lang = {
             name: "Activează magazinul",
             description: "Comută dacă acest magazin este activ și încărcat în fluxul principal de oferte."
         },
+        groupProducts: {
+            name: "Grupează produsele",
+            description: "Grupează ofertele pe categorii cu un rând de previzualizare extensibil."
+        },
         loyaltyCode: {
             name: "Cod de fidelitate",
             placeholder: "Introdu codul de fidelitate",
@@ -143,5 +147,19 @@ const lang = {
     },
     enterSetting(settingName) {
         return `Introdu ${settingName}`;
-    }
+    },
+    infoPrefix: "Info",
+    offlineBanner: "Offline — se afișează ofertele salvate.",
+    installApp: "Instalează aplicația",
+    installShort: "Instalează",
+    installIosHint: "Apasă Partajare în Safari, apoi Adaugă la ecranul principal.",
+    keywordAdd: "Adaugă cuvânt cheie",
+    keywordEdit: "Editează cuvânt cheie",
+    keywordTerm: "Cuvânt cheie",
+    keywordCategory: "Categorie",
+    keywordSize: "Cantitate implicită",
+    keywordUnit: "Unitate",
+    keywordCombined: "Potrivește în cuvinte compuse",
+    keywordSave: "Salvează",
+    keywordRemove: "Șterge"
 };

@@ -1,0 +1,137 @@
+name: Fetch store data
+
+on:
+  schedule:
+    - cron: '17 1,4,22 * * *'
+  workflow_dispatch:
+    inputs:
+      store:
+        description: 'Store to fetch'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - coop
+          - lidl
+          - rema
+
+concurrency:
+  group: fetch-data
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Restore previous snapshots from data branch
+        run: |
+          mkdir -p /tmp/data-out
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch --depth=1 origin data
+            for f in coop.json lidl.json rema.json; do
+              git show "origin/data:${f}" > "/tmp/data-out/${f}" 2>/dev/null || rm -f "/tmp/data-out/${f}"
+            done
+          fi
+          ls -la /tmp/data-out
+
+      - name: Run store fetchers
+        id: fetch
+        continue-on-error: true
+        env:
+          TARGET_STORE: ${{ inputs.store || 'all' }}
+        run: |
+          python scripts/fetch_all.py \
+            --output-dir /tmp/data-out \
+            --store "${TARGET_STORE}" \
+            --summary-file /tmp/fetch-summary.json
+
+      - name: Write job summary
+        if: always()
+        run: |
+          python - <<'EOF'
+          import json, os
+
+          summary_path = "/tmp/fetch-summary.json"
+          if not os.path.exists(summary_path):
+              print("No summary file generated.")
+              raise SystemExit(0)
+
+          with open(summary_path, "r", encoding="utf-8") as f:
+              summary = json.load(f)
+
+          lines = ["## Store Data Fetch Summary", ""]
+          succeeded = summary.get("succeeded", [])
+          failed = summary.get("failed", {})
+          lines.append(f"- **Succeeded ({len(succeeded)})**: {', '.join(succeeded) if succeeded else 'none'}")
+          if failed:
+              lines.append(f"- **Failed ({len(failed)})**: {', '.join(failed.keys())} (data files omitted so errors propagate to frontend)")
+              lines.append("")
+              lines.append("### Errors")
+              for store, err in failed.items():
+                  lines.append(f"- **{store}**: `{err}`")
+          else:
+              lines.append("- **Failed (0)**: none")
+
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as out:
+                  out.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          EOF
+
+      - name: Publish updated JSON files to data branch
+        if: steps.fetch.outcome == 'success' || steps.fetch.outcome == 'failure'
+        run: |
+          if [ ! -f /tmp/fetch-summary.json ]; then
+            echo "Fetch step did not produce a summary; skipping push."
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+
+          git checkout --orphan data-publish
+          git rm -rf . >/dev/null 2>&1 || true
+          git clean -fd >/dev/null 2>&1 || true
+
+          shopt -s nullglob
+          files=(/tmp/data-out/*.json)
+          if [ ${#files[@]} -gt 0 ]; then
+            cp "${files[@]}" .
+            git add -- *.json
+          fi
+
+          git commit --allow-empty -m "chore: automated product data update"
+          git push origin HEAD:refs/heads/data --force
+
+      - name: Fail job if any store failed
+        run: |
+          python - <<'EOF'
+          import json, os, sys
+
+          summary_path = "/tmp/fetch-summary.json"
+          if not os.path.exists(summary_path):
+              sys.exit(1)
+
+          with open(summary_path, "r", encoding="utf-8") as f:
+              summary = json.load(f)
+
+          failed = summary.get("failed", {})
+          if failed:
+              print(f"One or more stores failed: {list(failed.keys())}", file=sys.stderr)
+              sys.exit(1)
+          EOF
