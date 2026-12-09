@@ -114,7 +114,7 @@ class Brand {
     //these are stored in localStorage
     settings = {
         enabled: true,
-        groupProducts: false,
+        groupProducts: true,
         loyaltyCode: null,
         updatePeriodMinutes: 120, //Should be a sane default for leaflet-only stores
         ignoreThreshold: 200,
